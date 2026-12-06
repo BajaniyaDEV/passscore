@@ -2,70 +2,51 @@
 
 **Measuring password predictability with character-level neural networks**
 
-PassScore trains a character-level language model on 100,000 common passwords. The model learns what typical passwords look like, so it can score any new password: **the more "normal" a password looks to the model, the more predictable (and weaker) it is.**
+PassScore reimplements the models from Andrej Karpathy's *makemore* series (videos 1–3) and trains them on **999,154 common passwords** instead of names. A model that predicts the next character well can also say how predictable a whole password is: **the fewer bits of surprise the model has for a password, the weaker it is.**
 
-> Built as a project for the *Neural Networks & Deep Learning* course at Lambton College, following Andrej Karpathy's [Neural Networks: Zero to Hero](https://www.youtube.com/playlist?list=PLAqhIrjkxbuWI23v9cThsA9GvCAUhRvKZ) series (makemore).
-
----
-
-## 📌 How it works
-
-1. Each password is treated as a sequence of characters, with a special `<>` token marking start and end.
-2. A model learns the probability of each next character, given the previous ones.
-3. For a new password, we compute the **average negative log-likelihood (NLL)** per character:
-
-   $$\text{score} = -\frac{1}{n}\sum_{i=1}^{n} \ln P(c_i \mid c_{<i})$$
-
-4. **Low score → predictable password ❌ · High score → unpredictable password ✅**
-
-The baseline for random guessing is `ln(81) ≈ 4.39` (81 possible characters).
-
----
-
-## 🧠 Models
-
-Each model improves on the previous one:
-
-| # | Model | Context | Key ideas |
-|---|-------|---------|-----------|
-| 1 | Bigram (counting) | 1 character | Count tables, smoothing |
-| 2 | Bigram (neural net) | 1 character | One-hot encoding, softmax, gradient descent |
-| 3 | MLP | 3 characters | Embeddings, hidden layer, train/val/test split |
-| 4 | MLP + BatchNorm | 3 characters | Kaiming init, Batch Normalization |
-| 5 | WaveNet-style | 8 characters | Hierarchical layers |
+> Group project for the *Neural Networks & Deep Learning* course at Lambton College, based on Karpathy's [Neural Networks: Zero to Hero](https://www.youtube.com/playlist?list=PLAqhIrjkxbuWI23v9cThsA9GvCAUhRvKZ) series.
 
 ---
 
 ## 📊 Results
 
-| Model | Train loss | Val loss |
-|-------|-----------|----------|
-| Random baseline | 4.39 | 4.39 |
-| Bigram (counting) | 2.67 | – |
-| Bigram (neural net) | _TBD_ | _TBD_ |
-| MLP | _TBD_ | _TBD_ |
-| MLP + BatchNorm | _TBD_ | _TBD_ |
-| WaveNet-style | _TBD_ | _TBD_ |
+![Loss by model](images/loss_comparison.png)
 
-### Example scores (bigram model)
+| Model | Video | Context | Parameters | Train loss | Dev / test loss |
+|-------|-------|---------|-----------:|-----------:|----------------:|
+| Random guess, ln(95) | – | – | – | 4.554 | 4.554 |
+| Bigram, counting | 1 | 1 char | – | – | 3.061 (test) |
+| Bigram, neural net | 1 | 1 char | 9,025 | – | 3.073 (test) |
+| MLP, 1 hidden layer (200 tanh) | 2 | 3 chars | 26,245 | 2.853 | 2.859 (dev) |
+| MLP, 4 layers + BatchNorm | 3 | 3 chars | 147,645 | 2.830 | 2.839 (dev) · 2.838 (test) |
+| **MLP, 4 layers, Kaiming init** | 3 | 3 chars | 146,845 | **2.805** | **2.824 (dev) · 2.824 (test)** |
 
-| Password | Score | Verdict |
-|----------|-------|---------|
-| `qwerty` | 2.48 | Very predictable ❌ |
-| `password123` | 2.65 | Very predictable ❌ |
-| `iloveyou2` | 3.21 | Predictable ❌ |
-| `Tr0ub4dor` | 4.84 | Harder ⚠️ |
-| `qT7#vLm2!x` | 6.36 | Unpredictable ✅ |
+### Password scores (bits of surprise, lower = more predictable)
 
-<!-- Add your loss chart here: ![Loss comparison](images/loss_comparison.png) -->
+| Password | Bigram | MLP, 1 layer | MLP, 4 layers |
+|----------|-------:|-------------:|--------------:|
+| `password` | 37.4 | 28.2 | 23.2 |
+| `password123` | 46.9 | 34.0 | 29.5 |
+| `iloveyou` | 39.2 | 30.8 | 26.0 |
+| `qwerty2024` | 44.2 | 36.9 | 33.0 |
+| `Tr0ub4dor&3` | 82.2 | 89.1 | 82.3 |
+| `correcthorsebatterystaple` | 107.1 | 102.2 | 96.8 |
+| `bN\;ZyE80*_-` (random) | 108.8 | 128.2 | 117.9 |
+
+### Generated passwords
+
+- **Bigram:** `s119`, `1007wan`, `JAartet6`, `14f3544`, `xho5569945`
+- **MLP:** `hilan85`, `jabek1`, `foothele68`, `lunce50fore`, `112121383`
 
 ---
 
 ## 🔍 Key findings
 
-- Common passwords are **highly predictable**: even a bigram model reduces loss by 1.72 compared with random guessing (vs. 0.85 for English names).
-- Loss values **cannot be compared directly** across datasets with different vocabulary sizes. Compare against each dataset's random baseline instead.
-- _Add findings from the MLP and WaveNet models here._
+- **Counting and gradient descent learn the same thing.** The bigram neural net (3.073) almost matches the counting model (3.061) and generates nearly the same samples.
+- **More context helps most.** Going from 1 to 3 characters of context (bigram → MLP) cut the loss from 3.06 to 2.86, and common passwords now score far lower (`password`: 37.4 → 23.2 bits).
+- **Depth helps a little more.** Four hidden layers with Kaiming init reached a dev loss of 2.824.
+- **BatchNorm did not help here.** With Kaiming init the network was already well scaled, so BatchNorm gave 2.839 and took about twice as long to train. Its benefit shows mainly in deeper networks or with poor initialization.
+- **No overfitting.** Train, dev and test losses are within 0.02 of each other.
 
 ---
 
@@ -73,29 +54,19 @@ Each model improves on the previous one:
 
 | Challenge | Solution |
 |-----------|----------|
-| `.` appears in real passwords, so it can't be the start/end token | Used a separate `<>` token |
-| Unseen character pairs gave probability 0 → infinite loss | +1 smoothing / weight regularization |
-| Large vocabulary (81 vs 27 characters) | Embeddings instead of one-hot inputs (MLP) |
-| Longer passwords build up more total loss | Score by **average** loss per character |
-| _Add more as you go_ | |
+| `.` is a real password character, so it can't be the start/end token | Used `\n` (index 0) as the start/end token |
+| One-hot encoding all 7.5M bigram pairs needs ~2.8 GB of memory | Trained the bigram neural net on random minibatches of 4,096 |
+| Random init gave a confidently wrong first loss and saturated tanh neurons | Scaled the output weights down and used Kaiming init (gain 5/3) |
+| The data was shuffled twice, so some MLP test passwords were in the bigram's training data | One fixed 80/10/10 split (seed 42) for the video 3 models |
+| Colab GPU limits and disconnects during long runs | Kept runs to 100k steps; all results also run on CPU |
 
 ---
 
-## 🚀 Getting started
+## 🧪 Experiment tracking and saved weights
 
-```bash
-git clone https://github.com/BajaniyaDEV/passscore.git
-cd passscore
-pip install -r requirements.txt
-```
-
-Download the dataset:
-
-```bash
-wget https://raw.githubusercontent.com/danielmiessler/SecLists/master/Passwords/Common-Credentials/xato-net-10-million-passwords-100000.txt -O data/passwords.txt
-```
-
-Then open the notebooks in `notebooks/` in order, or run them in [Google Colab](https://colab.research.google.com/).
+- **MLflow:** every run in `notebooks/03_batchnorm.ipynb` logs its parameters, the batch loss every 1,000 steps, final train/dev/test loss, training time, plots and weights.
+- **Weights and biases:** `models/mlp4_kaiming.pt` and `models/mlp4_batchnorm.pt`, saved with `torch.save`. Each file holds the embeddings, every layer's weights, the BatchNorm running statistics, the vocabulary and the model config.
+- **Diagnostics:** activation and gradient histograms and update-to-data ratios are in `plots/`.
 
 ---
 
@@ -103,33 +74,56 @@ Then open the notebooks in `notebooks/` in order, or run them in [Google Colab](
 
 ```
 passscore/
-├── data/               # dataset (downloaded, not committed)
 ├── notebooks/
-│   ├── 01_bigram.ipynb
-│   ├── 02_bigram_nn.ipynb
-│   ├── 03_mlp.ipynb
-│   ├── 04_batchnorm.ipynb
-│   └── 05_wavenet.ipynb
-├── images/             # charts for this README
+│   ├── 01_bigram.ipynb               # video 1: bigram by counting + as a neural net
+│   ├── Password_Scorer.ipynb         # video 2: MLP
+│   └── 03_batchnorm.ipynb            # video 3: Kaiming init, BatchNorm, diagnostics, MLflow
+├── Password_Scorer_labelled.ipynb    # full first version: bigram, MLP, manual backprop check, live checker
+├── models/                           # saved weights (.pt)
+├── plots/                            # histograms, update ratios, loss curves
+├── images/                           # charts for this README
 ├── requirements.txt
-├── LICENSE
-└── README.md
+└── LICENSE
 ```
 
 ---
 
-## 🛡️ Ethics & limitations
+## 🚀 Run it
 
-- Trained only on **publicly available** common-password lists used in security research.
-- For **defensive and educational use**: helping people avoid weak passwords.
+Open any notebook in [Google Colab](https://colab.research.google.com/) (**File → Open notebook → GitHub**, then paste `BajaniyaDEV/passscore`) and choose **Runtime → Run all**. A T4 GPU is faster, but everything also runs on CPU. The notebooks download the dataset themselves.
+
+To run locally:
+
+```bash
+git clone https://github.com/BajaniyaDEV/passscore.git
+cd passscore
+pip install -r requirements.txt mlflow
+jupyter notebook
+```
+
+---
+
+## 👥 Team
+
+| Member | Contributions |
+|--------|---------------|
+| **Bajaniya Dev** | Repository setup, GitHub issues and pull requests, bigram neural network (notebook 01), BatchNorm and MLflow runs (notebook 03), saved weights, results and README |
+| **Damilola Ajobiewe** | Data pipeline and tokenization, bigram counting model, MLP, initialization fixes and activation checks, manual backprop check, live password checker |
+
+---
+
+## 🛡️ Ethics and limitations
+
+- Trained only on a **public** list of common passwords used in security research ([SecLists](https://github.com/danielmiessler/SecLists), xato-net top 1M).
+- For **defensive and educational use**: helping people avoid predictable passwords.
 - **Don't type your real passwords** into any demo.
-- The score measures *similarity to common passwords*. It is not a complete password-strength meter (it doesn't check for breaches or estimate cracking time).
+- The score measures how much a password looks like common passwords. It is not a complete strength meter: it doesn't check breach lists or estimate cracking time, and long passwords collect more bits simply by being long.
 
 ---
 
 ## 🙏 Acknowledgements
 
-- [Andrej Karpathy – makemore](https://github.com/karpathy/makemore) and the *Neural Networks: Zero to Hero* series
+- [Andrej Karpathy, makemore](https://github.com/karpathy/makemore) and the *Neural Networks: Zero to Hero* series
 - [SecLists](https://github.com/danielmiessler/SecLists) by Daniel Miessler, for the password dataset
 
 ## 📄 License
